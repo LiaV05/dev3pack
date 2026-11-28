@@ -1,0 +1,431 @@
+{
+  "address": "ARotyuiq1hkafJvNyHXHFuWLeKmUVQX3uZ5hdQpw1y6P",
+  "metadata": {
+    "name": "soundsplit_solana",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Created with Anchor"
+  },
+  "instructions": [
+    {
+      "name": "accept_split",
+      "discriminator": [
+        177,
+        172,
+        17,
+        93,
+        193,
+        86,
+        54,
+        222
+      ],
+      "accounts": [
+        {
+          "name": "collaborator",
+          "signer": true
+        },
+        {
+          "name": "track",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  99,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "track.creator",
+                "account": "TrackAccount"
+              },
+              {
+                "kind": "account",
+                "path": "track.track_id",
+                "account": "TrackAccount"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "contribute_and_distribute",
+      "discriminator": [
+        76,
+        49,
+        234,
+        120,
+        236,
+        224,
+        106,
+        63
+      ],
+      "accounts": [
+        {
+          "name": "fan",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "track",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  99,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "track.creator",
+                "account": "TrackAccount"
+              },
+              {
+                "kind": "account",
+                "path": "track.track_id",
+                "account": "TrackAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "fan_receipt",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "track"
+              },
+              {
+                "kind": "account",
+                "path": "fan"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize_track",
+      "discriminator": [
+        14,
+        160,
+        200,
+        167,
+        109,
+        13,
+        15,
+        196
+      ],
+      "accounts": [
+        {
+          "name": "creator",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "track",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  99,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "creator"
+              },
+              {
+                "kind": "arg",
+                "path": "track_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "track_id",
+          "type": "string"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "audio_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "target_lamports",
+          "type": "u64"
+        },
+        {
+          "name": "fan_pool_bps",
+          "type": "u16"
+        },
+        {
+          "name": "collaborator_wallets",
+          "type": {
+            "vec": "pubkey"
+          }
+        },
+        {
+          "name": "collaborator_shares",
+          "type": {
+            "vec": "u16"
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "FanContribution",
+      "discriminator": [
+        134,
+        68,
+        90,
+        114,
+        243,
+        45,
+        232,
+        103
+      ]
+    },
+    {
+      "name": "TrackAccount",
+      "discriminator": [
+        183,
+        32,
+        64,
+        113,
+        138,
+        57,
+        25,
+        80
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "StringTooLong",
+      "msg": "Texto demasiado largo."
+    },
+    {
+      "code": 6001,
+      "name": "InvalidAmount",
+      "msg": "Monto inválido."
+    },
+    {
+      "code": 6002,
+      "name": "InvalidCollaborators",
+      "msg": "Lista de colaboradores inválida."
+    },
+    {
+      "code": 6003,
+      "name": "InvalidPercentageSum",
+      "msg": "Los porcentajes deben sumar exactamente 10000 bps (100%)."
+    },
+    {
+      "code": 6004,
+      "name": "AlreadyAccepted",
+      "msg": "El colaborador ya aceptó el acuerdo."
+    },
+    {
+      "code": 6005,
+      "name": "NotACollaborator",
+      "msg": "La billetera no pertenece a un colaborador del acuerdo."
+    },
+    {
+      "code": 6006,
+      "name": "TrackNotActive",
+      "msg": "El acuerdo aún no ha sido aceptado por todos los colaboradores."
+    },
+    {
+      "code": 6007,
+      "name": "InvalidRemainingAccounts",
+      "msg": "Las cuentas de destino no coinciden con los colaboradores."
+    },
+    {
+      "code": 6008,
+      "name": "WalletMismatch",
+      "msg": "La billetera destino no coincide con el colaborador registrado."
+    },
+    {
+      "code": 6009,
+      "name": "MathOverflow",
+      "msg": "Error aritmético (overflow/underflow)."
+    }
+  ],
+  "types": [
+    {
+      "name": "Collaborator",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "share_bps",
+            "type": "u16"
+          },
+          {
+            "name": "accepted",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FanContribution",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "track",
+            "type": "pubkey"
+          },
+          {
+            "name": "fan",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount_contributed",
+            "type": "u64"
+          },
+          {
+            "name": "reward_share_bps",
+            "type": "u16"
+          },
+          {
+            "name": "unlocked_perk",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TrackAccount",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "creator",
+            "type": "pubkey"
+          },
+          {
+            "name": "track_id",
+            "type": "string"
+          },
+          {
+            "name": "title",
+            "type": "string"
+          },
+          {
+            "name": "audio_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "target_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "total_raised",
+            "type": "u64"
+          },
+          {
+            "name": "fan_pool_bps",
+            "type": "u16"
+          },
+          {
+            "name": "allocated_fan_bps",
+            "type": "u16"
+          },
+          {
+            "name": "is_active",
+            "type": "bool"
+          },
+          {
+            "name": "collaborators",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "Collaborator"
+                }
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}
