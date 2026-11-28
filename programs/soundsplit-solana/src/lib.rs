@@ -40,11 +40,17 @@ pub mod soundsplit_solana {
         let mut collaborators = Vec::with_capacity(collaborator_wallets.len());
         let mut all_accepted = true;
 
-        for (wallet, share_bps) in collaborator_wallets
-            .into_iter()
-            .zip(collaborator_shares.into_iter())
+        for (i, (wallet, share_bps)) in collaborator_wallets
+            .iter()
+            .copied()
+            .zip(collaborator_shares.iter().copied())
+            .enumerate()
         {
             require!(share_bps > 0, ErrorCode::InvalidPercentageSum);
+            for prev_wallet in collaborator_wallets.iter().take(i) {
+                require!(*prev_wallet != wallet, ErrorCode::DuplicateCollaborator);
+            }
+
             let accepted = wallet == creator_key;
             if !accepted {
                 all_accepted = false;
@@ -99,81 +105,98 @@ pub mod soundsplit_solana {
         ctx: Context<'info, ContributeAndDistribute<'info>>,
         amount: u64,
     ) -> Result<()> {
-        let track = &mut ctx.accounts.track;
-        require!(track.is_active, ErrorCode::TrackNotActive);
+        let track_key = ctx.accounts.track.key();
+        let fan_key = ctx.accounts.fan.key();
+        let fan_receipt_bump = ctx.bumps.fan_receipt;
+        let collaborator_count = ctx.accounts.track.collaborators.len();
+
+        require!(ctx.accounts.track.is_active, ErrorCode::TrackNotActive);
         require!(amount > 0, ErrorCode::InvalidAmount);
         require!(
-            ctx.remaining_accounts.len() == track.collaborators.len(),
+            ctx.remaining_accounts.len() == collaborator_count,
             ErrorCode::InvalidRemainingAccounts
         );
 
-        // 1. Calcular porcentaje ganado por el fan según su aporte respecto a la meta
-        let available_fan_bps = track
-            .fan_pool_bps
-            .checked_sub(track.allocated_fan_bps)
-            .ok_or(ErrorCode::MathOverflow)?;
-
-        let raw_earned_bps = (amount as u128)
-            .checked_mul(track.fan_pool_bps as u128)
-            .ok_or(ErrorCode::MathOverflow)?
-            .checked_div(track.target_lamports as u128)
-            .ok_or(ErrorCode::MathOverflow)? as u16;
-
-        let earned_bps = raw_earned_bps.min(available_fan_bps);
-
-        track.allocated_fan_bps = track
-            .allocated_fan_bps
-            .checked_add(earned_bps)
-            .ok_or(ErrorCode::MathOverflow)?;
-        track.total_raised = track
-            .total_raised
-            .checked_add(amount)
-            .ok_or(ErrorCode::MathOverflow)?;
-
-        // 2. Actualizar recibo del fan (derecho a porcentaje + desbloqueo de contenido exclusivo)
-        let receipt = &mut ctx.accounts.fan_receipt;
-        receipt.track = track.key();
-        receipt.fan = ctx.accounts.fan.key();
-        receipt.amount_contributed = receipt
-            .amount_contributed
-            .checked_add(amount)
-            .ok_or(ErrorCode::MathOverflow)?;
-        receipt.reward_share_bps = receipt
-            .reward_share_bps
-            .checked_add(earned_bps)
-            .ok_or(ErrorCode::MathOverflow)?;
-        receipt.unlocked_perk = true;
-        receipt.bump = ctx.bumps.fan_receipt;
-
-        // 3. Distribuir el aporte proporcionalmente entre los colaboradores de la banda
-        let band_total_bps: u128 = track
+        let band_total_bps: u128 = ctx
+            .accounts
+            .track
             .collaborators
             .iter()
             .map(|c| c.share_bps as u128)
             .sum();
         require!(band_total_bps > 0, ErrorCode::InvalidPercentageSum);
 
-        let mut distributed_total: u64 = 0;
-        let last_index = track.collaborators.len() - 1;
+        // 1. Calcular porcentaje ganado por el fan en u128 y acotar antes de convertir a u16
+        let available_fan_bps: u128 = ctx
+            .accounts
+            .track
+            .fan_pool_bps
+            .checked_sub(ctx.accounts.track.allocated_fan_bps)
+            .ok_or(ErrorCode::MathOverflow)? as u128;
 
-        for (i, collab) in track.collaborators.iter().enumerate() {
+        let raw_earned_bps: u128 = (amount as u128)
+            .checked_mul(ctx.accounts.track.fan_pool_bps as u128)
+            .ok_or(ErrorCode::MathOverflow)?
+            .checked_div(ctx.accounts.track.target_lamports as u128)
+            .ok_or(ErrorCode::MathOverflow)?;
+
+        let capped_bps: u128 = raw_earned_bps
+            .min(available_fan_bps)
+            .min(u16::MAX as u128);
+
+        let earned_bps: u16 = u16::try_from(capped_bps).map_err(|_| ErrorCode::MathOverflow)?;
+
+        // 2. Reservar lamports reales del fan pool en la cuenta PDA `track`
+        let fan_pool_lamports: u64 = u64::try_from(
+            (amount as u128)
+                .checked_mul(ctx.accounts.track.fan_pool_bps as u128)
+                .ok_or(ErrorCode::MathOverflow)?
+                .checked_div(TOTAL_BPS as u128)
+                .ok_or(ErrorCode::MathOverflow)?,
+        )
+        .map_err(|_| ErrorCode::MathOverflow)?;
+
+        if fan_pool_lamports > 0 {
+            let reserve_ctx = CpiContext::new(
+                system_program::ID,
+                system_program::Transfer {
+                    from: ctx.accounts.fan.to_account_info(),
+                    to: ctx.accounts.track.to_account_info(),
+                },
+            );
+            system_program::transfer(reserve_ctx, fan_pool_lamports)?;
+        }
+
+        let collaborator_pool_lamports: u64 = amount
+            .checked_sub(fan_pool_lamports)
+            .ok_or(ErrorCode::MathOverflow)?;
+
+        // 3. Distribuir collaborator_pool_lamports entre los colaboradores
+        let mut distributed_total: u64 = 0;
+        let last_index = collaborator_count - 1;
+        let collaborators_snapshot: Vec<Collaborator> =
+            ctx.accounts.track.collaborators.clone();
+
+        for (i, collab) in collaborators_snapshot.iter().enumerate() {
             let recipient_info = &ctx.remaining_accounts[i];
             require!(
                 recipient_info.key() == collab.wallet,
                 ErrorCode::WalletMismatch
             );
 
-            let payout = if i == last_index {
-                // El último recibe el remanente exacto para no perder lamports por redondeo
-                amount
+            let payout: u64 = if i == last_index {
+                collaborator_pool_lamports
                     .checked_sub(distributed_total)
                     .ok_or(ErrorCode::MathOverflow)?
             } else {
-                (amount as u128)
-                    .checked_mul(collab.share_bps as u128)
-                    .ok_or(ErrorCode::MathOverflow)?
-                    .checked_div(band_total_bps)
-                    .ok_or(ErrorCode::MathOverflow)? as u64
+                u64::try_from(
+                    (collaborator_pool_lamports as u128)
+                        .checked_mul(collab.share_bps as u128)
+                        .ok_or(ErrorCode::MathOverflow)?
+                        .checked_div(band_total_bps)
+                        .ok_or(ErrorCode::MathOverflow)?,
+                )
+                .map_err(|_| ErrorCode::MathOverflow)?
             };
 
             if payout > 0 {
@@ -190,6 +213,33 @@ pub mod soundsplit_solana {
                     .ok_or(ErrorCode::MathOverflow)?;
             }
         }
+
+        // 4. Actualizar estado del track y recibo del fan
+        let track = &mut ctx.accounts.track;
+        track.allocated_fan_bps = track
+            .allocated_fan_bps
+            .checked_add(earned_bps)
+            .ok_or(ErrorCode::MathOverflow)?;
+        track.total_raised = track
+            .total_raised
+            .checked_add(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
+
+        let receipt = &mut ctx.accounts.fan_receipt;
+        receipt.track = track_key;
+        receipt.fan = fan_key;
+        receipt.amount_contributed = receipt
+            .amount_contributed
+            .checked_add(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
+        receipt.reward_share_bps = receipt
+            .reward_share_bps
+            .checked_add(earned_bps)
+            .ok_or(ErrorCode::MathOverflow)?;
+        if earned_bps > 0 {
+            receipt.unlocked_perk = true;
+        }
+        receipt.bump = fan_receipt_bump;
 
         Ok(())
     }
@@ -328,4 +378,6 @@ pub enum ErrorCode {
     WalletMismatch,
     #[msg("Error aritmético (overflow/underflow).")]
     MathOverflow,
+    #[msg("No se permiten colaboradores duplicados.")]
+    DuplicateCollaborator,
 }

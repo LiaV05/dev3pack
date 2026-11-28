@@ -305,6 +305,11 @@
       "code": 6009,
       "name": "MathOverflow",
       "msg": "Error aritmético (overflow/underflow)."
+    },
+    {
+      "code": 6010,
+      "name": "DuplicateCollaborator",
+      "msg": "No se permiten colaboradores duplicados."
     }
   ],
   "types": [
