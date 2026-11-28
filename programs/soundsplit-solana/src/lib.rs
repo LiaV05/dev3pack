@@ -144,7 +144,8 @@ pub mod soundsplit_solana {
             .min(available_fan_bps)
             .min(u16::MAX as u128);
 
-        let earned_bps: u16 = u16::try_from(capped_bps).map_err(|_| ErrorCode::MathOverflow)?;
+        let earned_bps: u16 =
+            u16::try_from(capped_bps).map_err(|_| ErrorCode::MathOverflow)?;
 
         // 2. Reservar lamports reales del fan pool en la cuenta PDA `track`
         let fan_pool_lamports: u64 = u64::try_from(
@@ -243,6 +244,67 @@ pub mod soundsplit_solana {
 
         Ok(())
     }
+
+    pub fn claim_fan_reward(ctx: Context<ClaimFanReward>) -> Result<()> {
+        let track = &ctx.accounts.track;
+        let receipt = &mut ctx.accounts.fan_receipt;
+
+        require!(
+            track.total_raised >= track.target_lamports,
+            ErrorCode::GoalNotReached
+        );
+        require!(track.fan_pool_bps > 0, ErrorCode::InvalidPercentageSum);
+
+        if receipt.reward_share_bps == 0 {
+            return Ok(());
+        }
+
+        let fan_pool_lamports: u128 = (track.total_raised as u128)
+            .checked_mul(track.fan_pool_bps as u128)
+            .ok_or(ErrorCode::MathOverflow)?
+            .checked_div(TOTAL_BPS as u128)
+            .ok_or(ErrorCode::MathOverflow)?;
+
+        let entitlement: u64 = u64::try_from(
+            fan_pool_lamports
+                .checked_mul(receipt.reward_share_bps as u128)
+                .ok_or(ErrorCode::MathOverflow)?
+                .checked_div(track.fan_pool_bps as u128)
+                .ok_or(ErrorCode::MathOverflow)?,
+        )
+        .map_err(|_| ErrorCode::MathOverflow)?;
+
+        let claimable: u64 = entitlement.saturating_sub(receipt.claimed_lamports);
+        if claimable == 0 {
+            return Ok(());
+        }
+
+        let track_info = ctx.accounts.track.to_account_info();
+        let fan_info = ctx.accounts.fan.to_account_info();
+        let rent_exempt_min = Rent::get()?.minimum_balance(track_info.data_len());
+        let current_track_lamports = track_info.lamports();
+        let max_withdrawable = current_track_lamports.saturating_sub(rent_exempt_min);
+
+        require!(
+            max_withdrawable >= claimable,
+            ErrorCode::InsufficientPoolBalance
+        );
+
+        **track_info.try_borrow_mut_lamports()? = current_track_lamports
+            .checked_sub(claimable)
+            .ok_or(ErrorCode::MathOverflow)?;
+        **fan_info.try_borrow_mut_lamports()? = fan_info
+            .lamports()
+            .checked_add(claimable)
+            .ok_or(ErrorCode::MathOverflow)?;
+
+        receipt.claimed_lamports = receipt
+            .claimed_lamports
+            .checked_add(claimable)
+            .ok_or(ErrorCode::MathOverflow)?;
+
+        Ok(())
+    }
 }
 
 #[derive(Accounts)]
@@ -299,6 +361,28 @@ pub struct ContributeAndDistribute<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[derive(Accounts)]
+pub struct ClaimFanReward<'info> {
+    #[account(mut)]
+    pub fan: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"track", track.creator.as_ref(), track.track_id.as_bytes()],
+        bump = track.bump
+    )]
+    pub track: Account<'info, TrackAccount>,
+
+    #[account(
+        mut,
+        seeds = [b"fan", track.key().as_ref(), fan.key().as_ref()],
+        bump = fan_receipt.bump,
+        has_one = fan,
+        constraint = fan_receipt.track == track.key() @ ErrorCode::InvalidTrackReceipt
+    )]
+    pub fan_receipt: Account<'info, FanContribution>,
+}
+
 #[account]
 pub struct TrackAccount {
     pub creator: Pubkey,
@@ -349,11 +433,12 @@ pub struct FanContribution {
     pub amount_contributed: u64,
     pub reward_share_bps: u16,
     pub unlocked_perk: bool,
+    pub claimed_lamports: u64,
     pub bump: u8,
 }
 
 impl FanContribution {
-    pub const SPACE: usize = 8 + 32 + 32 + 8 + 2 + 1 + 1;
+    pub const SPACE: usize = 8 + 32 + 32 + 8 + 2 + 1 + 8 + 1;
 }
 
 #[error_code]
@@ -380,4 +465,10 @@ pub enum ErrorCode {
     MathOverflow,
     #[msg("No se permiten colaboradores duplicados.")]
     DuplicateCollaborator,
+    #[msg("Aún no se ha alcanzado la meta de recaudación para reclamar.")]
+    GoalNotReached,
+    #[msg("Saldo insuficiente en el pool respetando la renta mínima.")]
+    InsufficientPoolBalance,
+    #[msg("El recibo no corresponde a este track.")]
+    InvalidTrackReceipt,
 }

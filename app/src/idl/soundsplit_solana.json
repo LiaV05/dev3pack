@@ -56,6 +56,82 @@
       "args": []
     },
     {
+      "name": "claim_fan_reward",
+      "discriminator": [
+        66,
+        249,
+        62,
+        126,
+        154,
+        220,
+        135,
+        202
+      ],
+      "accounts": [
+        {
+          "name": "fan",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "fan_receipt"
+          ]
+        },
+        {
+          "name": "track",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  97,
+                  99,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "track.creator",
+                "account": "TrackAccount"
+              },
+              {
+                "kind": "account",
+                "path": "track.track_id",
+                "account": "TrackAccount"
+              }
+            ]
+          }
+        },
+        {
+          "name": "fan_receipt",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  97,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "track"
+              },
+              {
+                "kind": "account",
+                "path": "fan"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "contribute_and_distribute",
       "discriminator": [
         76,
@@ -310,6 +386,21 @@
       "code": 6010,
       "name": "DuplicateCollaborator",
       "msg": "No se permiten colaboradores duplicados."
+    },
+    {
+      "code": 6011,
+      "name": "GoalNotReached",
+      "msg": "Aún no se ha alcanzado la meta de recaudación para reclamar."
+    },
+    {
+      "code": 6012,
+      "name": "InsufficientPoolBalance",
+      "msg": "Saldo insuficiente en el pool respetando la renta mínima."
+    },
+    {
+      "code": 6013,
+      "name": "InvalidTrackReceipt",
+      "msg": "El recibo no corresponde a este track."
     }
   ],
   "types": [
@@ -357,6 +448,10 @@
           {
             "name": "unlocked_perk",
             "type": "bool"
+          },
+          {
+            "name": "claimed_lamports",
+            "type": "u64"
           },
           {
             "name": "bump",
