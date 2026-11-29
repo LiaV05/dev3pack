@@ -4,6 +4,7 @@
 [![Anchor Framework](https://img.shields.io/badge/Anchor-Rust-orange?style=flat-square&logo=rust)](https://www.anchor-lang.com/)
 [![Next.js](https://img.shields.io/badge/Next.js-TypeScript-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?style=flat-square&logo=vercel)](https://dev3pack-six.vercel.app)
+[![Demo Video (YouTube)](https://youtu.be/vJTmVn8X0Pk)
 
 > **No dashboard promises — just cryptographic proof and code that executes payouts.**
 
