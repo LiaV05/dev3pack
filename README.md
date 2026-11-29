@@ -8,7 +8,7 @@
 
 > **No dashboard promises — just cryptographic proof and code that executes payouts.**
 
-**SoundSplit** is a decentralized application built on **Solana Devnet** that addresses real challenges for independent musicians and bands: immutable proof of audio authorship via **SHA-256**, programmatic revenue splitting using **basis points (`bps`)**, and transparent **fan crowdfunding with proportional reward claims**.
+**SoundSplit** is a decentralized application built on **Solana Devnet** that addresses real challenges for independent musicians and bands: immutable on-chain audio integrity and timestamping **SHA-256**, programmatic revenue splitting using **basis points (`bps`)**, and transparent **fan crowdfunding with proportional reward claims**.
 
 ---
 
